@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Capybara Tug-of-War: Vocabulary Edition</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        :root { --capy-brown: #8d6e63; --yuzu: #ffb74d; --grass: #a5d6a7; }
+        body { margin: 0; padding: 0; font-family: 'Arial Rounded MT Bold', sans-serif; background: #5d4037; overflow: hidden; touch-action: manipulation; }
+        
+        #game-title {
+            position: absolute;
+            top: 15px;
+            width: 100%;
+            text-align: center;
+            z-index: 50;
+            pointer-events: none;
+            color: white;
+            text-shadow: 4px 4px 0px #000, 0 0 20px var(--yuzu);
+            font-size: 2.2rem;
+            letter-spacing: 2px;
+            animation: float 3s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+
+        #audio-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 200; display: flex; align-items: center; justify-content: center; color: white; flex-direction: column; }
+        .start-btn { background: var(--yuzu); border: none; padding: 25px 50px; border-radius: 50px; cursor: pointer; font-weight: bold; font-size: 2rem; box-shadow: 0 8px 0 #e67e22; transition: 0.1s; }
+        .start-btn:active { transform: translateY(4px); box-shadow: none; }
+
+        #war-zone { position: absolute; top: 0; width: 100%; height: 140px; background: #4e342e; border-bottom: 5px solid var(--yuzu); z-index: 10; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+        #rope { width: 100%; height: 12px; background: #d7ccc8; position: relative; box-shadow: inset 0 2px 5px rgba(0,0,0,0.5); }
+        #capybara-token { position: absolute; left: 50%; top: -45px; transform: translateX(-50%); font-size: 60px; transition: left 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        
+        .main-container { display: flex; height: 100vh; width: 100vw; padding-top: 140px; box-sizing: border-box; }
+        .team-side { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; }
+        #team-a { background: #795548; border-right: 2px solid rgba(255,255,255,0.1); }
+        #team-b { background: #6d4c41; }
+
+        .team-header { color: var(--yuzu); font-size: 1.8rem; margin-bottom: 10px; text-shadow: 2px 2px 0px #000; }
+        .question-card { background: #efebe9; color: #333; padding: 20px; border-radius: 20px; width: 85%; min-height: 110px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 1.3rem; border-bottom: 8px solid #bcaaa4; margin-bottom: 20px; line-height: 1.5; }
+        .highlight { color: #d32f2f; font-weight: bold; text-decoration: underline; }
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 95%; }
+        button.opt-btn { padding: 25px 10px; border: none; border-radius: 15px; background: var(--grass); color: #1b5e20; font-weight: bold; font-size: 1.1rem; cursor: pointer; box-shadow: 0 6px 0 #66bb6a; transition: 0.1s; }
+        button.opt-btn:active { transform: translateY(4px); box-shadow: none; }
+
+        .overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; color: white; z-index: 100; visibility: hidden; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div id="game-title">✨ VOCABULARY CLASH ✨</div>
+
+<div id="audio-overlay">
+    <button class="start-btn" onclick="startEverything()">START MUSIC & GAME 🎵</button>
+</div>
+
+<div id="war-zone">
+    <div id="rope"><div id="capybara-token">🦫</div></div>
+</div>
+
+<div class="main-container">
+    <div id="team-a" class="team-side">
+        <div class="team-header">TEAM GORT 🍊</div>
+        <div class="question-card" id="q-a">Ready?</div>
+        <div class="options-grid" id="opt-a"></div>
+    </div>
+    <div id="team-b" class="team-side">
+        <div class="team-header">TEAM COCONUT 🥥</div>
+        <div class="question-card" id="q-b">Ready?</div>
+        <div class="options-grid" id="opt-b"></div>
+    </div>
+</div>
+
+<div id="finish-overlay" class="overlay">
+    <h1 id="winner-text" style="font-size: 4rem; color: var(--yuzu);"></h1>
+    <button onclick="location.reload()" style="background: var(--yuzu); font-size: 2rem; padding: 20px 60px; border-radius: 50px;">REMATCH!</button>
+</div>
+
+<script>
+    const questions = [
+        { s: "The desert is an&nbsp;<span class='highlight'>arid</span>&nbsp;place, meaning it is very dry.", a: "Very dry", o: ["Very dry", "Cold", "Wet", "Sandy"] },
+        { s: "She felt&nbsp;<span class='highlight'>elated</span>,&nbsp;or very happy, after winning.", a: "Very happy", o: ["Angry", "Very happy", "Bored", "Confused"] },
+        { s: "Unlike his&nbsp;<span class='highlight'>hostile</span>&nbsp;attitude, she was very friendly.", a: "Unfriendly", o: ["Friendly", "Calm", "Unfriendly", "Smart"] },
+        { s: "Celestial bodies, such as the&nbsp;<span class='highlight'>sun</span>,&nbsp;moon, and stars.", a: "Space objects", o: ["Space objects", "Plants", "Insects", "Fish"] },
+        { s: "He wore a thick coat. The weather was&nbsp;<span class='highlight'>frigid</span>.", a: "Very cold", o: ["Hot", "Very cold", "Sunny", "Windy"] },
+        { s: "The child was&nbsp;<span class='highlight'>famished</span>&nbsp;after not eating all day.", a: "Hungry", o: ["Tired", "Hungry", "Excited", "Happy"] },
+        { s: "The glass was&nbsp;<span class='highlight'>fragile</span>,&nbsp;so handle it with care.", a: "Easily broken", o: ["Strong", "Clear", "Easily broken", "Heavy"] },
+        { s: "The elephant is&nbsp;<span class='highlight'>enormous</span>,&nbsp;which means very large.", a: "Very large", o: ["Tiny", "Very large", "Gray", "Heavy"] },
+        { s: "She was&nbsp;<span class='highlight'>exhausted</span>,&nbsp;or extremely tired, from the race.", a: "Extremely tired", o: ["Happy", "Extremely tired", "Fast", "Bored"] },
+        { s: "The room was&nbsp;<span class='highlight'>dim</span>,&nbsp;so it was hard to see clearly.", a: "Poorly lit", o: ["Bright", "Poorly lit", "Large", "Empty"] },
+        { s: "He was&nbsp;<span class='highlight'>cautious</span>,&nbsp;meaning he was very careful.", a: "Very careful", o: ["Angry", "Fast", "Very careful", "Loud"] },
+        { s: "Unlike the&nbsp;<span class='highlight'>tranquil</span>&nbsp;lake, the ocean was very rough.", a: "Calm", o: ["Stormy", "Deep", "Calm", "Blue"] },
+        { s: "Instruments like the&nbsp;<span class='highlight'>flute</span>&nbsp;and trumpet make music.", a: "Musical tools", o: ["Musical tools", "Kitchen tools", "Toys", "Furniture"] },
+        { s: "The student was&nbsp;<span class='highlight'>diligent</span>;&nbsp;he worked hard on every task.", a: "Hard-working", o: ["Lazy", "Hard-working", "Fast", "Smart"] },
+        { s: "She felt&nbsp;<span class='highlight'>melancholy</span>,&nbsp;which is another word for sad.", a: "Sad", o: ["Excited", "Sad", "Angry", "Tired"] },
+        { s: "The liquid was&nbsp;<span class='highlight'>transparent</span>,&nbsp;like clear water.", a: "Easy to see through", o: ["Dark", "Easy to see through", "Cold", "Sticky"] },
+        { s: "The mountain peak was&nbsp;<span class='highlight'>lofty</span>,&nbsp;or very high up.", a: "Very high", o: ["Low", "Very high", "Green", "Rocky"] },
+        { s: "He lived in an&nbsp;<span class='highlight'>ancient</span>&nbsp;house built 500 years ago.", a: "Very old", o: ["Modern", "New", "Very old", "Large"] },
+        { s: "The food was&nbsp;<span class='highlight'>delectable</span>;&nbsp;everyone asked for more.", a: "Delicious", o: ["Spicy", "Cold", "Delicious", "Bad"] },
+        { s: "She was&nbsp;<span class='highlight'>timid</span>,&nbsp;unlike her bold and brave sister.", a: "Shy", o: ["Brave", "Loud", "Shy", "Happy"] }
+    ];
+
+    let currentQ = 0;
+    let pullPosition = 50;
+    let roundActive = false;
+    let audioCtx;
+
+    function startEverything() {
+        document.getElementById('audio-overlay').style.display = 'none';
+        initAudio();
+        loadRound();
+    }
+
+    function initAudio() {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const notes = [110, 110, 146, 123];
+        let step = 0;
+        setInterval(() => {
+            if(!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(notes[step % 4], audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.5);
+            step++;
+        }, 600);
+    }
+
+    function playSound(freq, type, dur) {
+        if(!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.5, audioCtx.currentTime + dur);
+        gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+    }
+
+    function loadRound() {
+        if (currentQ >= questions.length) { endGame(); return; }
+        roundActive = true;
+        const q = questions[currentQ];
+        setupSide('a', q);
+        setupSide('b', q);
+    }
+
+    function setupSide(team, q) {
+        document.getElementById(`q-${team}`).innerHTML = q.s;
+        const bin = document.getElementById(`opt-${team}`);
+        bin.innerHTML = "";
+        [...q.o].sort(() => Math.random() - 0.5).forEach(opt => {
+            const b = document.createElement('button');
+            b.className = "opt-btn";
+            b.innerText = opt;
+            b.onclick = () => handleChoice(team, opt, b);
+            bin.appendChild(b);
+        });
+    }
+
+    function handleChoice(team, choice, btn) {
+        if (!roundActive) return;
+        const q = questions[currentQ];
+        if (choice === q.a) {
+            roundActive = false;
+            btn.style.background = "#4caf50";
+            playSound(600, 'sine', 0.3);
+            confetti({ origin: { x: team === 'a' ? 0.2 : 0.8, y: 0.7 } });
+            pullPosition += (team === 'a' ? -10 : 10);
+            if(pullPosition < 5) pullPosition = 5;
+            if(pullPosition > 95) pullPosition = 95;
+            document.getElementById('capybara-token').style.left = pullPosition + "%";
+            setTimeout(() => { currentQ++; loadRound(); }, 1200);
+        } else {
+            playSound(150, 'sawtooth', 0.2);
+            btn.style.background = "#f44336";
+            btn.disabled = true;
+        }
+    }
+
+    function endGame() {
+        document.getElementById('finish-overlay').style.visibility = 'visible';
+        let winner = pullPosition < 50 ? "TEAM GORT WINS! 🍊" : (pullPosition > 50 ? "TEAM COCONUT WINS! 🥥" : "IT'S A TIE!");
+        document.getElementById('winner-text').innerText = winner;
+        confetti({ particleCount: 300, spread: 100, origin: { y: 0.6 } });
+    }
+</script>
+</body>
+</html>
